@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.2.0 — milestone 2 (built 2026-12-05; Logic test still to come)
+## 0.2.0 — milestone 2 (built and tested in Logic 2026-12-05)
+
+- Logic test result (Bryn, Intel Mac with Logic 10.7.8; "everything worked as described"): all eight test steps worked: a
+  0.1.0 project restored; Cycle Passes; Phrase Cadence; Loop Chords, also after save and reopen; Swing and its dimming at
+  1/8T; Octave and a played key; nothing left ringing after Stop. CI (run 47597655229), all jobs passed: engine tests
+  3,572,749 checks, defaults against the frozen 0.1.0 engine 450,665 notes none different, script comparison 445,542 notes
+  none different, plugin-layer check 5,806,219 checks, auval succeeded (aumi), pluginval level 5 passed (AU and VST3).
 
 - The five extras, whose controls were already in the list from 0.1.0: **Cycle Passes** (Evolve or Repeat), **Phrase
   Cadence** (every 4, 8 or 16 chords, dominant then tonic), **Loop Chords** (the last 2 to 16 chords go round), **Swing**

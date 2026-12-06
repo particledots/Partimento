@@ -4,8 +4,16 @@ An AU MIDI effect for Logic Pro (plus a VST3): a self-playing four-voice (sopran
 manner. It walks through the chords of a chosen scale, pulls back to the tonic, and ornaments by scale step. It is Bryn's
 Logic Scripter script **Baroque Quartet Generator v4** made into a plugin, by particledots.
 
-Status: **milestone 2 of 2 (version 0.2.0, the five extras) built; its Logic test is still to come.** Milestone 1 (0.1.0)
-is finished, tested in Logic on 2026-12-05.
+Status: **both milestones finished (version 0.2.0, the five extras), tested in Logic on 2026-12-05.**
+
+0.2.0 test result (Bryn, Intel Mac with macOS 12.7.8 and Logic 10.7.8; "everything worked as described"): all eight test
+steps worked: a project from 0.1.0 keeps its settings; Cycle Passes dimmed with Logic's Cycle off; Repeat plays every pass
+the same and Evolve lets them differ; Phrase Cadence gives the dominant then the tonic; Loop Chords goes round, with Cadence
+Strength dimmed, and survives save and reopen; Swing shuffles and dims at 1/8T; Octave and a played key as described; no
+notes left ringing after changing the extras and pressing Stop. CI (run 47597655229, commit 0922cc3), all jobs passed:
+engine tests 3,572,749 checks; the 0.2.0 engine at its defaults against a frozen copy of the 0.1.0 engine, 450,665 notes
+none different; script comparison 445,542 notes none different; plugin-layer check 5,806,219 checks (projects of 0.1.0 and
+0.2.0 restore); auval succeeded (aumi Prtm Pdot); pluginval level 5 passed (AU and VST3).
 
 0.1.0 test result (Bryn, M4 Mac mini with macOS Tahoe and Logic 11.2.2, and Intel Mac with macOS 12.7.8 and Logic 10.7.8;
 "tested on both macs ... fabulous"): all eight test steps worked. Loads, the panel and Zoom; four voices on Play with Chord
