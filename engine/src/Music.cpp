@@ -10,6 +10,26 @@ Triad triadOn (int scale, int degree, int keyRoot)
              (keyRoot + s.step[(degree + 4) % s.size]) % 12 };
 }
 
+int dominantDegree (int scale)
+{
+    const Scale& s = kScales[scale];
+    int best = 0;
+    for (int d = 1; d < s.size; ++d)
+    {
+        const int here = s.step[d] > 7 ? s.step[d] - 7 : 7 - s.step[d], there = s.step[best] > 7 ? s.step[best] - 7 : 7 - s.step[best];
+        if (here < there) best = d;
+    }
+    return best;
+}
+
+int shifted (int pitch, int octaves)
+{
+    int p = pitch + 12 * octaves;
+    while (p > 127) p -= 12;
+    while (p < 0) p += 12;
+    return p;
+}
+
 Quality qualityOf (const Triad& t)
 {
     const int third = (t.third - t.root + 12) % 12, fifth = (t.fifth - t.root + 12) % 12;

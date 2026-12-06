@@ -18,6 +18,7 @@
 
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include "pt010/Engine.h"
 
 #include <algorithm>
 #include <array>
@@ -177,7 +178,7 @@ static juce::StringArray dumpLayout (PartimentoAudioProcessor& proc)
     return lines;
 }
 
-static const char* const kVersions[] = { "0.1.0" };      // every version that shipped a golden list and state
+static const char* const kVersions[] = { "0.1.0", "0.2.0" };      // every version that shipped a golden list and state
 
 static int goldenIndex (juce::RangedAudioParameter* p, int i)
 {
@@ -251,32 +252,51 @@ static void testControlsAndProjects (const juce::File& dir)
         for (int i = 0; i < (int) params.size(); ++i) restored += getIndex (params[(size_t) i]) == goldenIndex (params[(size_t) i], i) ? 1 : 0;
         CHECK (restored == (int) params.size(), "%d of %d controls restored from the %s project", restored, (int) params.size(), version);
         CHECK (rig.proc.getZoom() == 3, "window size restored");
-        const auto held = xml->getStringAttribute ("heldNotes");
+        const auto held = xml->getStringAttribute ("heldNotes"), loop = xml->getStringAttribute ("keptLoop");
         CHECK (held.isNotEmpty(), "%s: held notes in the golden project", version);
-        CHECK (savedXml (rig.proc)->getStringAttribute ("heldNotes") == held, "%s: kept when saved again at once", version);
+        CHECK (juce::String (version) == "0.1.0" ? loop.isEmpty() : loop.isNotEmpty(), "%s: kept loop in the golden project", version);
+        auto kept = [&] (const char* when)
+        {
+            const auto again = savedXml (rig.proc);
+            CHECK (again->getStringAttribute ("heldNotes") == held, "%s: held notes kept %s", version, when);
+            CHECK (again->getStringAttribute ("keptLoop") == loop, "%s: loop kept %s (%s)", version, when, again->getStringAttribute ("keptLoop").toRawUTF8());
+        };
+        kept ("when saved again at once");
         rig.playTo (4.0);
         CHECK (rig.notes.empty(), "the golden project has every voice switched off: silent");
-        CHECK (savedXml (rig.proc)->getStringAttribute ("heldNotes") == held, "%s: kept after playing", version);
+        kept ("after playing");
         rig.stop();
-        for (int v = 0; v < pt::kVoices; ++v) set (rig.proc, PtParams::voice[v].enabled, 1);
-        set (rig.proc, PtParams::outputMode, 1);
-        rig.head.ppq = 0.0;
-        rig.playTo (32.0);
+        // its four frozen voices sound their held notes: moved by their Octave controls, and with those at 0 exactly as saved
         const auto notes = juce::StringArray::fromTokens (held, ",", "");
-        int voiced = 0;
-        for (int v = 0; v < pt::kVoices; ++v)
+        for (const bool plain : { false, true })
         {
-            if (v >= notes.size() || notes[v].getIntValue() < 0) continue;
-            int count = 0, other = 0;
-            for (const auto& o : rig.notes)
-                if (o.m.isNoteOn() && o.m.getChannel() == v + 1) { ++count; other += o.m.getNoteNumber() != notes[v].getIntValue(); }
-            CHECK (count > 0 && other == 0, "%s: voice %d plays its held note %d (%d notes, %d others)", version, v, notes[v].getIntValue(), count, other);
-            ++voiced;
+            Rig r;
+            load (r.proc, *xml);
+            for (int v = 0; v < pt::kVoices; ++v)
+            {
+                set (r.proc, PtParams::voice[v].enabled, 1);
+                if (plain) set (r.proc, PtParams::octave[v], 2);       // (index 2: no shift)
+            }
+            if (plain) for (auto* id : { PtParams::cyclePasses, PtParams::phraseCadence, PtParams::loopChords, PtParams::swing }) set (r.proc, id, 0);
+            set (r.proc, PtParams::outputMode, 1);
+            r.playTo (32.0);
+            int voiced = 0;
+            for (int v = 0; v < pt::kVoices; ++v)
+            {
+                if (v >= notes.size() || notes[v].getIntValue() < 0) continue;
+                const int want = pt::shifted (notes[v].getIntValue(), getIndex (get (r.proc, PtParams::octave[v])) - 2);
+                int count = 0, other = 0;
+                for (const auto& o : r.notes)
+                    if (o.m.isNoteOn() && o.m.getChannel() == v + 1) { ++count; other += o.m.getNoteNumber() != want; }
+                CHECK (count > 0 && other == 0, "%s: voice %d plays its held note as %d (%d notes, %d others)", version, v, want, count, other);
+                ++voiced;
+            }
+            CHECK (voiced == 4, "four held notes (%d)", voiced);
+            r.stop();
+            CHECK (r.sounding() == 0 && r.problems == 0, "and stops cleanly (%d)", r.problems);
         }
-        CHECK (voiced == 4, "four held notes (%d)", voiced);
-        rig.stop();
-        CHECK (rig.sounding() == 0 && rig.problems == 0, "and stops cleanly (%d)", rig.problems);
-        std::printf ("project saved by %s: %d of %d controls restored, %d held notes played\n", version, restored, (int) params.size(), voiced);
+        std::printf ("project saved by %s: %d of %d controls restored, held notes%s restored and played\n", version, restored, (int) params.size(),
+                     loop.isEmpty() ? "" : " and kept loop");
     }
 }
 
@@ -298,12 +318,14 @@ static void testMidi()
         CHECK (proc.getLatencySamples() == 0 && proc.getTailLengthSeconds() <= 0.0, "no latency, no tail");
         CHECK (proc.getName() == "Partimento", "name");
     }
-    // The plugin sends exactly what the engine sends: same samples, same notes, keys included
+    // The plugin sends exactly what the engine sends: same samples, same notes, keys included, extras and cycles too.
+    // With the extras at their defaults, it also sends exactly what the 0.1.0 engine would.
     std::mt19937 g (5);
-    long long compared = 0;
+    long long compared = 0, asBefore = 0;
     for (const double sr : { 44100.0, 48000.0, 96000.0 })
-        for (int run = 0; run < 20; ++run)
+        for (int run = 0; run < 40; ++run)
         {
+            const bool extras = run >= 20;
             Rig rig (sr);
             auto engine = std::make_unique<pt::Engine>();
             EngineLog log;
@@ -314,14 +336,33 @@ static void testMidi()
             set (rig.proc, PtParams::scale, (int) (g() % 28));
             set (rig.proc, PtParams::target, (int) (g() % 5));
             set (rig.proc, PtParams::outputMode, (int) (g() % 2));
+            auto shuffleExtras = [&]
+            {
+                if (! extras) return;
+                set (rig.proc, PtParams::cyclePasses, (int) (g() % 2));
+                set (rig.proc, PtParams::phraseCadence, (int) (g() % 4));
+                set (rig.proc, PtParams::loopChords, (int) (g() % 5));
+                set (rig.proc, PtParams::swing, (int) (g() % 76));
+                for (auto* id : PtParams::octave) set (rig.proc, id, (int) (g() % 5));
+            };
+            shuffleExtras();
+            if (run % 2) { rig.head.looping = true; rig.head.loopStart = (double) (g() % 8); rig.head.loopEnd = rig.head.loopStart + 4.0 + (double) (g() % 20); }
             PtParams::Reader reader (rig.proc.getValueTreeState());
+            auto old = std::make_unique<pt010::Engine>();
+            struct OldLog final : pt010::Sink
+            {
+                long long clock = 0;
+                std::vector<std::array<long long, 4>> v;
+                void note (int offset, double, bool on, int channel, int pitch, int velocity) override { v.push_back ({ clock + offset, on ? velocity : 0, channel, pitch }); }
+            } oldLog;
             static constexpr int sizes[6] = { 1, 16, 64, 512, 1024, 4096 };
-            const int fixed = run < 6 ? sizes[run] : 0;
+            const int fixed = run % 20 < 6 ? sizes[run % 20] : 0;
             std::vector<int> down;
             for (int i = 0; i < 900; ++i)
             {
                 const int n = fixed > 0 ? fixed : 1 + (int) (g() % 2048);
                 if (g() % 200 == 0) rig.head.playing = ! rig.head.playing;
+                if (g() % 60 == 0) shuffleExtras();
                 juce::MidiBuffer in;
                 std::vector<pt::Command> commands;
                 if (g() % 20 == 0)
@@ -343,10 +384,32 @@ static void testMidi()
                 }
                 pt::Block b;
                 b.playing = rig.head.playing; b.havePosition = true; b.ppq = rig.head.ppq; b.bpm = rig.head.bpm; b.sampleRate = sr; b.numSamples = n;
-                b.loopStart = rig.head.loopStart; b.loopEnd = rig.head.loopEnd;
+                b.looping = rig.head.looping; b.loopStart = rig.head.loopStart; b.loopEnd = rig.head.loopEnd;
                 log.clock = rig.clock;
-                engine->process (reader.read(), b, commands.data(), (int) commands.size(), log);
+                const pt::Params p = reader.read();
+                engine->process (p, b, commands.data(), (int) commands.size(), log);
+                if (! extras)
+                {
+                    pt010::Params q;
+                    q.root = p.root; q.scale = p.scale; q.rhythm = p.rhythm; q.cadence = p.cadence; q.rate = p.rate; q.activity = p.activity;
+                    q.ornament = p.ornament; q.spread = p.spread; q.outputMode = p.outputMode; q.target = p.target; q.seed = p.seed; q.fromSeed = p.fromSeed;
+                    for (int v = 0; v < 4; ++v) q.voice[v] = { p.voice[v].enabled, p.voice[v].freeze, p.voice[v].velocity, p.voice[v].variance, p.voice[v].gate };
+                    pt010::Block c;
+                    c.playing = b.playing; c.havePosition = true; c.ppq = b.ppq; c.bpm = b.bpm; c.sampleRate = sr; c.numSamples = n;
+                    c.looping = b.looping; c.loopStart = b.loopStart; c.loopEnd = b.loopEnd;
+                    std::vector<pt010::Command> theirs;
+                    for (const auto& m : commands) theirs.push_back ({ (pt010::Command::Type) (int) m.type, m.offset, m.channel, m.key, m.velocity });
+                    oldLog.clock = rig.clock;
+                    old->process (q, c, theirs.data(), (int) theirs.size(), oldLog);
+                }
                 rig.run (n, in);
+                if (rig.head.looping && rig.head.ppq >= rig.head.loopEnd && rig.head.ppq < rig.head.loopEnd + 2.0)
+                    rig.head.ppq = rig.head.loopStart + (i % 2 ? rig.head.ppq - rig.head.loopEnd : 0.0);
+            }
+            if (! extras)
+            {
+                CHECK (oldLog.v == log.v && log.v.size() == rig.notes.size(), "extras at their defaults: as 0.1.0 (%d notes, then %d)", (int) rig.notes.size(), (int) oldLog.v.size());
+                asBefore += (long long) oldLog.v.size();
             }
             CHECK (log.v.size() == rig.notes.size(), "plugin %d events, engine %d", (int) rig.notes.size(), (int) log.v.size());
             for (size_t i = 0; i < std::min (log.v.size(), rig.notes.size()); ++i)
@@ -357,8 +420,9 @@ static void testMidi()
                 ++compared;
             }
         }
-    std::printf ("plugin = engine: %lld notes on and off at the same samples, same channels\n", compared);
-    CHECK (compared > 5000, "enough compared");
+    std::printf ("plugin = engine: %lld notes on and off at the same samples, same channels (half of the runs with the extras)\n", compared);
+    std::printf ("plugin with the extras at their defaults = 0.1.0 engine: %lld notes, none different\n", asBefore);
+    CHECK (compared > 5000 && asBefore > 2000, "enough compared");
 
     // Other MIDI passes through unchanged and in order, playing or stopped; notes played in are used and kept
     for (bool playing : { true, false })
@@ -488,6 +552,35 @@ static void testSeed()
         load (r.proc, *xml); });
     CHECK (loaded == none, "opening a project saved with the button down does not press it");
 
+    // the Loop Chords loop is saved with the project and comes back
+    for (int which = 1; which <= 4; ++which)
+    {
+        Rig r;
+        set (r.proc, PtParams::loopChords, which);
+        set (r.proc, PtParams::harmonicRhythm, 1);
+        CHECK (savedXml (r.proc)->getStringAttribute ("keptLoop").isEmpty(), "nothing heard: no loop saved");
+        r.playTo (50.0); r.stop();
+        const auto loop = savedXml (r.proc)->getStringAttribute ("keptLoop");
+        CHECK (juce::StringArray::fromTokens (loop, ",", "").size() == pt::kLoopChords[which] + 1, "loop of %d saved (%s)", pt::kLoopChords[which], loop.toRawUTF8());
+        const auto mb = save (r.proc);
+        const auto again = fromTop (r, 64.0);
+        Rig n;
+        n.proc.setStateInformation (mb.getData(), (int) mb.getSize());
+        CHECK (savedXml (n.proc)->getStringAttribute ("keptLoop") == loop, "saved again before it has run");
+        CHECK (fromTop (n, 64.0) == again, "loop of %d: a reopened project plays the same music", pt::kLoopChords[which]);
+        Rig m;                                            // loaded into a plugin that has been playing something else
+        set (m.proc, PtParams::seed, 99); set (m.proc, PtParams::loopChords, 2);
+        m.playTo (40.0); m.stop();
+        m.proc.setStateInformation (mb.getData(), (int) mb.getSize());
+        CHECK (fromTop (m, 64.0) == again, "loop of %d: also over an earlier one", pt::kLoopChords[which]);
+        Rig other;
+        other.proc.setStateInformation (mb.getData(), (int) mb.getSize());
+        set (other.proc, PtParams::loopChords, 0);
+        CHECK (savedXml (other.proc)->getStringAttribute ("keptLoop").isEmpty(), "Loop Chords Off: no loop saved");
+        set (r.proc, PtParams::newProgression, 1); r.run (512); set (r.proc, PtParams::newProgression, 0);
+        CHECK (savedXml (r.proc)->getStringAttribute ("keptLoop").isEmpty(), "New Progression drops it");
+    }
+
     // a frozen voice's note is saved with the project and comes back
     for (int v = 0; v < 4; ++v)
     {
@@ -540,6 +633,13 @@ static void testStops()
       for (int i = 0; i < 3000; ++i) { r.run (480); if (r.head.ppq >= r.head.loopEnd - 1e-9) r.head.ppq = r.head.loopStart; }
       r.stop(); CHECK (r.sounding() == 0 && r.problems == 0 && r.notes.size() > 200, "cycle"); }
     { Rig r; r.head.playing = false; for (int i = 0; i < 200; ++i) r.run (512); CHECK (r.notes.empty(), "silent while stopped"); }
+    { Rig r; set (r.proc, PtParams::swing, 75); set (r.proc, PtParams::rate, 1); for (auto* id : PtParams::octave) set (r.proc, id, 4); sustained (r);
+      for (auto* id : PtParams::octave) set (r.proc, id, 0);
+      r.run (128); r.stop(); CHECK (r.sounding() == 0 && r.problems == 0, "swing and Octave changed, then stop"); }
+    { Rig r; r.head.looping = true; r.head.playing = true; set (r.proc, PtParams::cyclePasses, 1); set (r.proc, PtParams::swing, 75); set (r.proc, PtParams::loopChords, 2);
+      for (auto& v : PtParams::voice) set (r.proc, v.gate, 100);
+      for (int i = 0; i < 3000; ++i) { r.run (480); if (r.head.ppq >= r.head.loopEnd - 1e-9) r.head.ppq = r.head.loopStart; }
+      r.stop(); CHECK (r.sounding() == 0 && r.problems == 0 && r.notes.size() > 200, "a repeating cycle with swing and a loop"); }
     { Rig r; sustained (r); const auto mb = save (r.proc); r.proc.setStateInformation (mb.getData(), (int) mb.getSize()); r.playTo (12.0); r.stop();
       CHECK (r.sounding() == 0 && r.problems == 0, "a project reloaded while playing"); }
 }
@@ -830,18 +930,75 @@ static void testPanel()
             CHECK (PtStyle::widthOf (shown, PtLookAndFeel::comboFont()) <= PtLookAndFeel::comboRoom (m->getWidth()), "menu entry '%s' fits", shown.toRawUTF8());
         }
 
-    // what is dimmed, and what does not work yet
+    // what is dimmed
     for (auto* p : allParams (r.proc)) p->setValueNotifyingHost (p->getDefaultValue());
+    r.head.looping = false; r.head.playing = false; r.run (512);
     panel.refresh();
-    const juce::String later = "altoOctave bassOctave cyclePasses loopChords phraseCadence sopranoOctave swing tenorOctave";
-    CHECK (dimmed (panel) == later, "dimmed: %s", dimmed (panel).toRawUTF8());
+    CHECK (dimmed (panel) == "cyclePasses", "dimmed (Logic's Cycle off): %s", dimmed (panel).toRawUTF8());
     set (r.proc, PtParams::voice[2].enabled, 0); panel.refresh();
-    CHECK (dimmed (panel) == "altoOctave bassOctave cyclePasses loopChords phraseCadence sopranoOctave swing tenorFreeze tenorGate tenorOctave tenorVariance tenorVelocity",
-           "tenor off: %s", dimmed (panel).toRawUTF8());
+    CHECK (dimmed (panel) == "cyclePasses tenorFreeze tenorGate tenorOctave tenorVariance tenorVelocity", "tenor off: %s", dimmed (panel).toRawUTF8());
+    set (r.proc, PtParams::voice[2].enabled, 1);
+    for (int rate = 0; rate < 8; ++rate)
+    {
+        set (r.proc, PtParams::rate, rate); panel.refresh();
+        CHECK (isDim (*panel.control (PtParams::swing)) == (rate == 3 || rate == 5), "Swing dimmed at the triplet rates only (%d)", rate);
+    }
+    set (r.proc, PtParams::rate, 2);
     juce::StringArray off;
     for (auto* c : panel.controls()) if (! c->isEnabled()) off.add (c->getComponentID());
-    off.sort (false);
-    CHECK (off.joinIntoString (" ") == later, "waiting for milestone 2: %s", off.joinIntoString (" ").toRawUTF8());
+    CHECK (off.isEmpty(), "every control works: %s", off.joinIntoString (" ").toRawUTF8());
+
+    // the lines under the extras, and what they dim
+    {
+        auto line = [&] (int i) { return panel.getExtraLine (i).shownText(); };
+        r.run (512); panel.refresh();
+        CHECK (line (0) == "Logic's Cycle is off" && line (1).isEmpty() && line (2).isEmpty(), "at rest: %s | %s | %s", line (0).toRawUTF8(), line (1).toRawUTF8(), line (2).toRawUTF8());
+        r.head.looping = true; r.head.loopStart = 0.0; r.head.loopEnd = 64.0; r.head.ppq = 0.0; r.run (512); panel.refresh();
+        CHECK (line (0).isEmpty() && ! isDim (*panel.control (PtParams::cyclePasses)), "Cycle on, Evolve: nothing to say");
+        set (r.proc, PtParams::cyclePasses, 1); r.run (512); panel.refresh();
+        CHECK (line (0) == "Passes will play the same", "stopped: %s", line (0).toRawUTF8());
+        r.head.ppq = 30.0; r.playTo (31.0); panel.refresh();
+        CHECK (line (0) == "Same from the next pass", "Play inside the cycle: %s", line (0).toRawUTF8());
+        r.stop(); r.head.ppq = 0.0; r.playTo (1.0); panel.refresh();
+        CHECK (line (0) == "Passes play the same" && panel.getExtraLine (0).isLit(), "from the cycle start: %s", line (0).toRawUTF8());
+        seen += checkTexts (*ed, "Repeat");
+        r.stop(); r.head.ppq = 0.0;
+        set (r.proc, PtParams::phraseCadence, 1); set (r.proc, PtParams::loopChords, 2);       // every 4 chords; the last 4
+        r.playTo (1.0); panel.refresh();
+        CHECK (line (1) == "Chord 1 of 4" && line (2) == "Collecting: 1 of 4", "%s | %s", line (1).toRawUTF8(), line (2).toRawUTF8());
+        CHECK (! isDim (*panel.control (PtParams::cadence)), "Cadence Strength still works while collecting");
+        r.playTo (25.6); panel.refresh();
+        CHECK (line (1) == "Chord 3 of 4: dominant" && line (2) == "Going round: 3 of 4", "%s | %s", line (1).toRawUTF8(), line (2).toRawUTF8());
+        CHECK (isDim (*panel.control (PtParams::cadence)), "Cadence Strength dimmed while chords go round");
+        CHECK (dimmed (panel) == "cadenceStrength", "and nothing else: %s", dimmed (panel).toRawUTF8());
+        seen += checkTexts (*ed, "extras on");
+        r.playTo (29.0); panel.refresh();
+        CHECK (line (1) == "Chord 4 of 4: tonic", "%s", line (1).toRawUTF8());
+        set (r.proc, PtParams::loopChords, 0); r.run (512); panel.refresh();
+        CHECK (line (2).isEmpty() && ! isDim (*panel.control (PtParams::cadence)), "loop off");
+        r.stop();
+    }
+    // every wording of those lines, at its widest
+    {
+        int wordings = 0;
+        const auto back = textsOf (panel, panel.getBackdrop());
+        PartimentoDisplay::Snapshot s;
+        for (int on = 0; on < 2; ++on) for (int running = 0; running < 2; ++running) for (int have = 0; have < 2; ++have)
+            for (int kept = 0; kept < 2; ++kept) for (int cadence = 0; cadence < 3; ++cadence) for (int collecting = 0; collecting < 2; ++collecting)
+            {
+                s.cycleOn = on; s.running = running; s.haveChord = have; s.passKept = kept; s.cadence = cadence;
+                s.phraseSize = s.loopSize = 16; s.phrasePlace = 15; s.loopPlace = 16; s.loopHave = collecting ? 15 : 16;
+                bool lit = false;
+                auto text = PtExtraLine::cycleLine (s, true, lit);   panel.getExtraLine (0).show (text, lit);
+                text = PtExtraLine::phraseLine (s, 16, lit);         panel.getExtraLine (1).show (text, lit);
+                text = PtExtraLine::loopLine (s, 16, lit);           panel.getExtraLine (2).show (text, lit);
+                auto log = back;
+                for (int i = 0; i < 3; ++i) { const auto t = textsOf (panel, panel.getExtraLine (i)); log.insert (log.end(), t.begin(), t.end()); }
+                checkLog (panel, log, "the lines under the extras");
+                ++wordings;
+            }
+        std::printf ("lines under the extras: %d states checked for room and overlap\n", wordings);
+    }
     std::printf ("panel texts: %d drawn on the whole panel and checked for room and overlap\n", seen);
 
     // the panel's buttons and Seed box
@@ -929,8 +1086,25 @@ static void snapshots (const juce::File& dir)
     shoot ("panel-6-pentatonic.png", [&] (Rig& r) { set (r.proc, PtParams::scale, 20); set (r.proc, PtParams::keyRoot, 6); set (r.proc, PtParams::outputMode, 1);
                                                     for (auto& v : PtParams::voice) { set (r.proc, v.freeze, 1); }
                                                     playing (r); r.stop(); });
-    shoot ("panel-7-zoom-75.png", draft, 0);
-    shoot ("panel-8-zoom-200.png", draft, 5);
+    auto extras = [] (Rig& r)     // as in the approved draft of 0.2.0: every extra on
+    {
+        set (r.proc, PtParams::seed, 4127);
+        set (r.proc, PtParams::target, 2);
+        r.head.looping = true; r.head.loopStart = 0.0; r.head.loopEnd = 64.0;
+        set (r.proc, PtParams::cyclePasses, 1);
+        set (r.proc, PtParams::phraseCadence, 1);
+        set (r.proc, PtParams::loopChords, 2);
+        set (r.proc, PtParams::swing, 33);
+        set (r.proc, PtParams::octave[0], 3); set (r.proc, PtParams::octave[3], 1);
+        r.playTo (6.0, 128);
+        set (r.proc, PtParams::voice[2].freeze, 1);
+        r.playTo (25.6, 128);
+    };
+    shoot ("panel-7-zoom-75.png", extras, 0);
+    shoot ("panel-8-zoom-200.png", extras, 5);
+    shoot ("panel-9-extras.png", extras);
+    shoot ("panel-10-extras-waiting.png", [&] (Rig& r) { set (r.proc, PtParams::cyclePasses, 1); set (r.proc, PtParams::rate, 3); set (r.proc, PtParams::swing, 50);
+                                                       set (r.proc, PtParams::loopChords, 4); set (r.proc, PtParams::phraseCadence, 3); playing (r); });
 }
 
 int main (int argc, char** argv)

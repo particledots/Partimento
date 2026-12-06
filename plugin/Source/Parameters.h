@@ -2,8 +2,8 @@
 //
 // IMPORTANT: these ids, their order, ranges and menu lists were fixed in the first build (0.1.0) and must never change.
 // Saved projects and automation refer to them. The first 31 are the script's, in its order and with its names. Seed and
-// On Play are the plugin's own. The last eight are reserved for milestone 2: they do nothing yet, and their defaults mean
-// "as the script". If something must be added one day, add it at the END with ParameterID version 2.
+// On Play are the plugin's own. The last eight are the extras (in the list since 0.1.0, working since 0.2.0); their
+// defaults mean "as the script". If something must be added one day, add it at the END with ParameterID version 2.
 
 #pragma once
 
@@ -37,7 +37,7 @@ namespace PtParams
     inline constexpr const char* seed           = "seed";
     inline constexpr const char* onPlay         = "onPlay";             // From Seed / Carry On
 
-    // reserved for milestone 2
+    // the extras
     inline constexpr const char* cyclePasses    = "cyclePasses";
     inline constexpr const char* phraseCadence  = "phraseCadence";
     inline constexpr const char* loopChords     = "loopChords";

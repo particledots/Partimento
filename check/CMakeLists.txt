@@ -28,6 +28,7 @@ target_compile_definitions(PartimentoCheck PRIVATE
 target_link_libraries(PartimentoCheck
     PRIVATE
         partimento_engine
+        partimento_frozen010
         PartimentoFonts
         juce::juce_audio_processors
         juce::juce_gui_basics

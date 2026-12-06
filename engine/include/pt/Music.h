@@ -46,6 +46,17 @@ namespace pt
     struct Triad { int root, third, fifth; };                 // pitch classes
     Triad triadOn (int scale, int degree, int keyRoot);
 
+    // The scale step nearest a fifth above the key note (the lower of two equally near: the tritone step).
+    int dominantDegree (int scale);
+
+    // A pitch moved by whole octaves, brought back by octaves into 0..127 if need be.
+    int shifted (int pitch, int octaves);
+
+    inline constexpr bool isTripletRate (int rate) { return rate == 3 || rate == 5; }
+    inline constexpr int kPhraseChords[4] = { 0, 4, 8, 16 };           // Phrase Cadence: Off, every 4, 8, 16 chords
+    inline constexpr int kLoopChords[5] = { 0, 2, 4, 8, 16 };          // Loop Chords: Off, 2, 4, 8, 16
+    inline constexpr int kMaxLoop = 16;
+
     enum class Quality { Major, Minor, Diminished, Augmented, Other };
     Quality qualityOf (const Triad&);
 }

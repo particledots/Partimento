@@ -4,8 +4,8 @@ An AU MIDI effect for Logic Pro (plus a VST3): a self-playing four-voice (sopran
 manner. It walks through the chords of a chosen scale, pulls back to the tonic, and ornaments by scale step. It is Bryn's
 Logic Scripter script **Baroque Quartet Generator v4** made into a plugin, by particledots.
 
-Status: **milestone 1 of 2 (version 0.1.0) finished, tested in Logic on 2026-12-05.** Milestone 2 (the five extras) is
-approved and not built yet.
+Status: **milestone 2 of 2 (version 0.2.0, the five extras) built; its Logic test is still to come.** Milestone 1 (0.1.0)
+is finished, tested in Logic on 2026-12-05.
 
 0.1.0 test result (Bryn, M4 Mac mini with macOS Tahoe and Logic 11.2.2, and Intel Mac with macOS 12.7.8 and Logic 10.7.8;
 "tested on both macs ... fabulous"): all eight test steps worked. Loads, the panel and Zoom; four voices on Play with Chord
@@ -33,10 +33,17 @@ Put Partimento in a **MIDI FX slot** above a software instrument and press Play.
   (the MIDI Override Target). A gold line shows where it goes. The keys are used by Partimento and are not heard themselves.
 - **Chord Now** shows the chord, its notes, and every chord of the scale with the current one lit.
 - **The Four Voices.** Each has **On**, **Freeze** (keeps its note and strikes it again as the others move), **Velocity**,
-  **Variance**, **Gate**, and shows the note it is playing (Logic's names, C3 = middle C). **Held** marks a frozen voice.
+  **Variance**, **Gate**, **Octave** (-2 to +2), and shows the note it is playing (Logic's names, C3 = middle C). **Held**
+  marks a frozen voice.
 - **Output.** **Single (Merged)**: everything on channel 1. **4 Channels**: soprano 1, alto 2, tenor 3, bass 4.
 - **Zoom** (top right, 75 to 200 %) is saved with the project.
-- The dimmed **Milestone 2** section and the **Octave** knobs do nothing yet.
+- **Extras** (all off or neutral by default, when Partimento plays exactly as 0.1.0 did):
+  - **Cycle Passes: Evolve** (default) or **Repeat** (every pass of Logic's cycle plays the same music).
+  - **Phrase Cadence: Off** (default) or every **4, 8 or 16 chords**: the phrase ends dominant, then tonic.
+  - **Loop Chords: Off** (default) or the last **2, 4, 8 or 16** chords go round while the voices keep figuring.
+  - **Swing** 0 to 75 % (default 0).
+  - The line under each of the first three says what it is doing. A dimmed control does nothing at the moment: Cycle Passes
+    while Logic's Cycle is off, Swing at the triplet rates, Cadence Strength while chords are going round.
 
 Logic's own list of controls (automation) uses the script's names.
 
@@ -44,7 +51,7 @@ Logic's own list of controls (automation) uses the script's names.
 
 - **Same seed, same music:** with From Seed, the same Seed, settings, automation and play start position give the same
   notes. Starting in the middle of a song starts the Seed's music there; it is not "scrubbed" forward from bar 1.
-- **Cycle:** each pass goes on evolving, as in the script.
+- **Cycle:** each pass goes on evolving, as in the script, unless Cycle Passes is Repeat.
 - **Steps and chords follow Logic's song position**, counted from bar 1 (in beats).
 - **Changing Seed while playing** starts that Seed's music at the next step. Frozen voices keep their notes.
 - **New copies** of the plugin each pick their own Seed.
@@ -62,7 +69,38 @@ Logic's own list of controls (automation) uses the script's names.
 - **Harmonic Rhythm "1 beat" with Rate "1/2"** changes chord every 2 beats (steps only fall every 2 beats). The panel says
   so when both are chosen.
 - **Voices can cross,** as in the script.
+- **Very high Ornamentation** lets voices wander far outside their usual ranges, as in the script: a voice only returns to
+  its range when it takes a chord note rather than an ornament, and at 100 % it never does.
 - **MIDI:** controllers, sustain pedal, pitch bend, pressure, program changes and system messages pass through unchanged.
+
+### The extras
+
+- **Repeat** plays again the pass that began the last time the playhead was at the cycle start, so switching it on during a
+  pass keeps the pass you are hearing. If you press Play inside the cycle, the first full pass is the one kept. Stop, or
+  moving the cycle edges, forgets it; it is not saved with the project.
+- While repeating, every control still works. Freeze, switching a voice on or off, and Ornamentation can also shift the
+  other voices' figures; undo the change and the original pass returns.
+- While repeating, a frozen voice keeps its note through the cycle point. A note you play by hand, New Progression, or a
+  key with None lasts to the end of that pass; then the kept pass returns. To keep a played note, freeze that voice. Notes
+  in a region inside the cycle happen on every pass.
+- **Changing Seed while repeating:** the new Seed is heard from the next step; from the next pass you get what it plays when
+  Play is pressed at the cycle start, and that repeats.
+- **Phrase Cadence** counts chords from bar 1 of the song (4-beat chords, every 4: bar 3 dominant, bar 4 tonic), also after
+  moving the playhead. A new progression's first chord is still the tonic. The dominant is the scale's own chord on the step
+  nearest a fifth (so minor in Natural Minor; Locrian, Enigmatic, Iwato, Whole Tone, Octatonic (Whole-Half) and Prometheus
+  use the tritone step). There are no ornaments on the first strike of either cadence chord. Frozen voices do not move.
+- **Loop Chords** takes the last chords, including the one sounding, from the next chord change; if fewer have been heard it
+  collects new ones first. Each stays tied to its place in the song. Changing Key Root or Scale carries the loop with it.
+  Changing its length picks again from the chords heard before it began (up to 16), so 8 to 2 to 8 gets the 8 back. The loop
+  survives Stop and Play and is saved with the project; Off, New Progression, a None key or a new Seed clear it (while
+  repeating, only to the end of the pass). With Phrase Cadence as well, the two cadence chords replace the loop's chord
+  where they fall.
+- **Swing** makes every second step, counted from bar 1, late by that percentage of a step: 33 % is a triplet shuffle, 75 %
+  very lopsided. At 1/4 and 1/2 it swings whole beats, including chord changes that fall on late steps. A key played between
+  a step's straight and swung times counts as on that step. No swing at 1/8T and 1/16T.
+- **Octave** moves only what is sent out, from that voice's next note, frozen voices included; the harmony is chosen as
+  without it. A key you play sounds at the pitch you played, then the voice carries on in its Octave. A note pushed past
+  Logic's lowest or highest note is brought back by octaves.
 
 ### No stuck notes
 
@@ -123,17 +161,10 @@ Ids, order, ranges and menus never change; anything new is added at the end.
 | 37 | Swing | 0 to 75 | 0 | 0.2.0 |
 | 38 to 41 | Soprano, Alto, Tenor, Bass Octave | -2 to +2 | 0 | 0.2.0 |
 
-## Milestone 2 (approved, not built yet)
-
-- **Cycle Passes: Repeat**: every pass of a cycle plays the same music.
-- **Phrase Cadence**: every 4, 8 or 16 chords, a cadence onto the tonic.
-- **Loop Chords**: the last 2 to 16 chords go round while the voices keep figuring.
-- **Swing** (not on the triplet rates).
-- **Octave** for each voice, -2 to +2.
-
 ## Later (not planned; only built if asked)
 
 - Factory presets.
+- A limit on how far a voice can wander at very high Ornamentation (the script has none).
 
 ## The panel
 
@@ -151,10 +182,11 @@ pictures; at most 30 times a second only what has changed is redrawn, and nothin
   keys, New Progression, All Notes Off and Seed changes): every note, channel, time, length and velocity. The first 31
   controls are compared with the script's own list.
 - **Engine tests**: each fix; keys at their exact moment; the same music at several sample rates and block sizes; From Seed
-  and Carry On; cycle blocks; resets, bypass and held notes; a stuck-note fuzz of 600,000 blocks.
+  and Carry On; cycle blocks; resets, bypass and held notes; the five extras; with the extras at their defaults, note for
+  note the same as a frozen copy of the 0.1.0 engine; stuck-note fuzzes of 1,200,000 blocks.
 - **Plugin-layer check** (`check/`): the control list and a saved project of every version; the plugin sends what the engine
-  sends, at the same samples; other MIDI passes unchanged; Seed, On Play, New Progression and frozen notes through the
-  plugin and saved projects; automation of every control, stop, jump, cycle, reset, All Notes Off and bypass; two stuck-note
+  sends, at the same samples, and with the extras at their defaults what the 0.1.0 engine sends; other MIDI passes
+  unchanged; Seed, On Play, New Progression, frozen notes and the kept loop through the plugin and saved projects; automation of every control, stop, jump, cycle, reset, All Notes Off and bypass; two stuck-note
   fuzzes through the plugin; the panel (title at five zoom sizes measured in the drawn pixels, every text fits and none
   touches another, no controls overlap, stored pictures used, drawing cost). It uploads pictures of the panel.
 - **macOS build**: universal binary (Apple Silicon and Intel), macOS 11, ad-hoc signed, the tests above again on Apple
@@ -166,6 +198,7 @@ pictures; at most 30 times a second only what has changed is redrawn, and nothin
 | Folder | What it is | From |
 |---|---|---|
 | `engine/` | The quartet, the transport grid and the note keeper. Plain C++. | New: a line-by-line port of the script. Transport, jump and cycle handling as in Wanderline, which follows Fractal-Garden. |
+| `engine/frozen010/` | The 0.1.0 engine, kept unchanged and built only for the tests. | Wanderline's pattern. |
 | `plugin/` | What Logic sees, the controls and the panel. | Set up as in Continuo and Wanderline; the look from Anamnesis; panel new. |
 | `check/` | `PartimentoCheck`. | Continuo's pattern as grown in Wanderline; tests new. |
 | `tools/parity/` | Script against engine. | Wanderline's idea; new for this script. |

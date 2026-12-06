@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 — milestone 2 (built 2026-12-05; Logic test still to come)
+
+- The five extras, whose controls were already in the list from 0.1.0: **Cycle Passes** (Evolve or Repeat), **Phrase
+  Cadence** (every 4, 8 or 16 chords, dominant then tonic), **Loop Chords** (the last 2 to 16 chords go round), **Swing**
+  (0 to 75 %, not on triplet rates) and **Octave** for each voice (-2 to +2).
+- The panel: the Milestone 2 section is now **Extras**, with a line under the first three saying what each is doing.
+- The Loop Chords loop is saved with the project.
+- With the extras at their defaults the plugin plays exactly what 0.1.0 plays (checked against a frozen copy of the 0.1.0
+  engine), and projects saved by 0.1.0 restore. No control renamed, reordered or re-ranged.
+
 ## 0.1.0 — milestone 1 (built and tested in Logic 2026-12-05)
 
 - Logic test result (Bryn, M4 Mac mini with Logic 11.2.2 and Intel Mac with Logic 10.7.8): all eight test steps worked on

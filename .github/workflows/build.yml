@@ -24,7 +24,11 @@ jobs:
         run: |
           set -o pipefail
           ./build/engine/partimento_engine_test | tee engine.log || { grep FAIL engine.log | head -20 | while read -r l; do echo "::error title=Engine::$l"; done; exit 1; }
-          grep -E "engine tests:|stuck-note fuzz|^fix" engine.log | while read -r l; do echo "::notice title=Engine::$l"; done
+          note() { echo "::notice title=$1::$(grep -E "$2" engine.log | awk '{printf "%s%%0A", $0}')"; }
+          note "Engine" "engine tests:|^defaults against"
+          note "Engine extras" "^(Cycle Passes|Phrase Cadence|Loop Chords|Swing|Octave)"
+          note "Engine stuck notes" "stuck-note fuzz"
+          note "Engine fixes" "^fix"
       - name: Script against plugin engine (every note, channel, time, length, velocity)
         run: |
           set -o pipefail
@@ -48,7 +52,9 @@ jobs:
           set -o pipefail
           C=build/check/PartimentoCheck_artefacts/Release/PartimentoCheck
           xvfb-run -a $C | tee check.log || { grep FAIL check.log | head -20 | while read -r l; do echo "::error title=Plugin check::$l"; done; exit 1; }
-          grep -E "plugin checks:|control list|project saved|plugin = engine|automation|stuck-note|title|chord display|panel texts|drawing at" check.log | while read -r l; do echo "::notice title=Plugin check::$l"; done
+          note() { echo "::notice title=$1::$(grep -E "$2" check.log | awk '{printf "%s%%0A", $0}')"; }
+          note "Plugin check" "plugin checks:|control list|project saved|plugin = engine|extras at their defaults|automation|stuck-note"
+          note "Panel check" "title|chord display|lines under|panel texts|drawing at"
       - name: Panel pictures
         if: always()
         run: xvfb-run -a build/check/PartimentoCheck_artefacts/Release/PartimentoCheck --snapshot panel-pictures
@@ -77,7 +83,7 @@ jobs:
           node tools/parity/compare.js build/engine/pt_replay | tee parity.log || { grep FAIL parity.log | head -20 | while read -r l; do echo "::error title=Parity on macOS::$l"; done; exit 1; }
           grep -E "^parity" parity.log | while read -r l; do echo "::notice title=Script comparison on Apple Silicon::$l"; done
           "$(find build/check -type f -name PartimentoCheck | head -1)" | tee check.log || { grep FAIL check.log | head -20 | while read -r l; do echo "::error title=Plugin check on macOS::$l"; done; exit 1; }
-          grep -E "plugin checks:" check.log | while read -r l; do echo "::notice title=Plugin check on macOS::$l"; done
+          echo "::notice title=Tests on Apple Silicon::$(grep -hE "engine tests:|^defaults against|plugin checks:|project saved" engine.log check.log | awk '{printf "%s%%0A", $0}')"
       - name: Locate, check and sign the plugins
         run: |
           set -e

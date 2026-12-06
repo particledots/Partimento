@@ -1,4 +1,4 @@
-// The Partimento panel, in the "gold sections" look of Anamnesis 0.3.1 (draft approved 2026-12-05). Laid out at
+// The Partimento panel, in the "gold sections" look of Anamnesis 0.3.1 (draft approved 2026-12-05; the Extras 0.2.0). Laid out at
 // 960 x 756 units and scaled to the window by the Zoom menu (75 to 200 %).
 //
 // Drawing is split so the panel stays light to draw:
@@ -153,6 +153,25 @@ private:
     bool on = false;
 };
 
+// Under Cycle Passes, Phrase Cadence and Loop Chords: what each is doing now.
+class PtExtraLine final : public PtLive
+{
+public:
+    explicit PtExtraLine (int which) : PtLive (which == 0 ? 364 : which == 1 ? 520 : 676, 718, which == 0 ? 152 : which == 1 ? 148 : 144, 16), i (which) {}
+    void show (const juce::String& text, bool lit);
+    const juce::String& shownText() const { return line; }
+    bool isLit() const { return lit; }
+    static juce::String cycleLine (const PartimentoDisplay::Snapshot&, bool repeat, bool& lit);
+    static juce::String phraseLine (const PartimentoDisplay::Snapshot&, int size, bool& lit);
+    static juce::String loopLine (const PartimentoDisplay::Snapshot&, int size, bool& lit);
+protected:
+    void draw (juce::Graphics&) override;
+private:
+    int i;
+    juce::String line;
+    bool lit = false;
+};
+
 class PartimentoPanel final : public juce::Component, private juce::Timer
 {
 public:
@@ -171,13 +190,14 @@ public:
     PtTakes& getTakes (int v) { return *takes[(size_t) v]; }
     PtRoute& getRoute() { return route; }
     PtRhythmNote& getRhythmNote() { return rhythmNote; }
+    PtExtraLine& getExtraLine (int i) { return *extraLines[(size_t) i]; }
     PtSeedBox& getSeedBox() { return seed; }
     PtRoundButton& getNewProgression() { return *progression; }
     PtButton& getNewSeed() { return newSeed; }
     juce::Component* control (const juce::String& paramId);          // the control bound to a parameter (or nullptr)
     std::vector<juce::Component*> controls();                        // everything that takes the mouse
     std::vector<juce::ComboBox*> menus();
-    juce::Array<juce::Rectangle<int>> liveAreas() const;             // big chord, lit chord, voice notes, then the values
+    juce::Array<juce::Rectangle<int>> liveAreas() const;             // big chord, lit chord, voice notes, values, extra lines
     static constexpr int kFirstValueArea = 6;                        // while a chord is lit
     bool isIdle (const juce::String& paramId) const;                 // a control that does nothing at the moment (dimmed)
     void refresh() { timerCallback(); }
@@ -199,6 +219,7 @@ private:
     PtChordNow chordNow;
     PtTargetCaption caption;
     PtRhythmNote rhythmNote;
+    std::array<std::unique_ptr<PtExtraLine>, 3> extraLines;
     std::array<std::unique_ptr<PtVoiceNow>, pt::kVoices> voiceNow;
     std::array<std::unique_ptr<PtTakes>, pt::kVoices> takes;
     std::array<std::unique_ptr<PtLamp>, pt::kVoices> enabled, freeze;

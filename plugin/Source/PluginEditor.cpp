@@ -18,7 +18,7 @@ namespace
         { 14, 60, 230, 146, "PROGRESSION" },  { 260, 60, 464, 146, "KEY & HARMONY" }, { 740, 60, 206, 278, "FIGURATION" },
         { 14, 222, 230, 116, "PLAYED NOTES" }, { 260, 222, 464, 116, "CHORD NOW" },
         { 14, 360, 932, 266, "THE FOUR VOICES" },
-        { 14, 648, 318, 94, "OUTPUT" },       { 348, 648, 598, 94, "MILESTONE 2" } };
+        { 14, 648, 318, 94, "OUTPUT" },       { 348, 648, 598, 94, "EXTRAS" } };
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& a, const juce::String& id)
     {
@@ -317,6 +317,48 @@ void PtRhythmNote::draw (juce::Graphics& g)
     if (on) write (g, "With 1/2, the chord changes every 2 beats", 278.0f, 193.0f, muted(), 10.0f, 0.3f, juce::Justification::centredLeft);
 }
 
+// ------------------------------------------------------------------------------------------------ extras
+
+void PtExtraLine::show (const juce::String& t, bool l)
+{
+    if (t == line && l == lit) return;
+    line = t; lit = l;
+    repaint();
+}
+
+void PtExtraLine::draw (juce::Graphics& g)
+{
+    const float centre[3] = { 440.0f, 594.0f, 748.0f };
+    if (line.isNotEmpty()) write (g, line, centre[i], 728.0f, lit ? lampText() : muted(), 10.0f, 0.3f);
+}
+
+juce::String PtExtraLine::cycleLine (const PartimentoDisplay::Snapshot& s, bool repeat, bool& lit)
+{
+    lit = false;
+    if (! s.cycleOn) return "Logic's Cycle is off";
+    if (! repeat) return {};
+    if (! s.running) return "Passes will play the same";
+    lit = true;
+    return s.passKept ? "Passes play the same" : "Same from the next pass";
+}
+
+juce::String PtExtraLine::phraseLine (const PartimentoDisplay::Snapshot& s, int size, bool& lit)
+{
+    lit = s.running != 0;
+    if (size == 0 || ! s.haveChord || s.phraseSize != size || s.phrasePlace == 0) return {};
+    return "Chord " + juce::String (s.phrasePlace) + " of " + juce::String (size)
+           + (s.cadence == 1 ? ": dominant" : s.cadence == 2 ? ": tonic" : "");
+}
+
+juce::String PtExtraLine::loopLine (const PartimentoDisplay::Snapshot& s, int size, bool& lit)
+{
+    lit = s.running != 0;
+    if (size == 0 || s.loopSize != size || s.loopHave == 0) return {};
+    if (s.loopHave < size) return "Collecting: " + juce::String (s.loopHave) + " of " + juce::String (size);
+    if (! s.haveChord) { lit = false; return "Loop of " + juce::String (size) + " ready"; }
+    return "Going round: " + juce::String (s.loopPlace) + " of " + juce::String (size);
+}
+
 // ================================================================================================ panel
 
 PartimentoPanel::PartimentoPanel (PartimentoAudioProcessor& p)
@@ -399,15 +441,15 @@ PartimentoPanel::PartimentoPanel (PartimentoAudioProcessor& p)
 
     outputMode = pill (PtParams::outputMode, { "SINGLE (MERGED)", "4 CHANNELS" }, { 150, 136 }, 30, 672);
 
-    // Milestone 2: shown, dimmed, and not yet working
+    // Extras
     cyclePasses = pill (PtParams::cyclePasses, { "EVOLVE", "REPEAT" }, { 78, 78 }, 362, 688);
     menu (phraseMenu, PtParams::phraseCadence, { 526, 688, 136, 22 });
     menu (loopMenu, PtParams::loopChords, { 690, 688, 116, 22 });
     knob (PtParams::swing, kSwingX, kSwingY, 22, { 908, 688, 34, 15 }, juce::Justification::centredLeft);
-    for (auto* c : std::initializer_list<juce::Component*> { cyclePasses.get(), &phraseMenu, &loopMenu })
+    for (int i = 0; i < 3; ++i)
     {
-        c->setEnabled (false);
-        setDim (*c, true);
+        extraLines[(size_t) i] = std::make_unique<PtExtraLine> (i);
+        addAndMakeVisible (*extraLines[(size_t) i]);
     }
 
     setSize (W, H);
@@ -482,19 +524,23 @@ juce::Array<juce::Rectangle<int>> PartimentoPanel::liveAreas() const
     if (c.getLight().isVisible()) a.add (c.getLight().getBounds() + c.getPosition());
     for (const auto& v : voiceNow) a.add (v->getBounds());
     for (const auto& k : knobs) a.add (k.value->getBounds());
+    for (const auto& l : extraLines) a.add (l->getBounds());
     return a;
 }
 
 // A control that does nothing at the moment is dimmed (it can still be moved): the settings of a voice that is switched
-// off, and everything that waits for milestone 2.
+// off; Cycle Passes while Logic's Cycle is off; Swing at the triplet rates; Cadence Strength while chords are looping.
 bool PartimentoPanel::isIdle (const juce::String& id) const
 {
-    if (id == PtParams::swing || id == PtParams::cyclePasses || id == PtParams::phraseCadence || id == PtParams::loopChords) return true;
+    if (id == PtParams::cyclePasses) return snap.cycleOn == 0;
+    if (id == PtParams::swing) return pt::isTripletRate (value (PtParams::rate));
+    if (id == PtParams::cadence)
+        return value (PtParams::loopChords) != 0 && snap.loopSize == pt::kLoopChords[value (PtParams::loopChords)] && snap.loopHave >= snap.loopSize;
     for (int v = 0; v < pt::kVoices; ++v)
     {
         const auto& ids = PtParams::voice[v];
-        if (id == PtParams::octave[v]) return true;
-        if ((id == ids.freeze || id == ids.velocity || id == ids.variance || id == ids.gate) && value (ids.enabled) == 0) return true;
+        if ((id == ids.freeze || id == ids.velocity || id == ids.variance || id == ids.gate || id == PtParams::octave[v])
+            && value (ids.enabled) == 0) return true;
     }
     return false;
 }
@@ -528,9 +574,16 @@ void PartimentoPanel::timerCallback()
         const bool idle = isIdle (k.id);
         setDim (*k.knob, idle);
         setDim (*k.value, idle);
-        const bool later = k.id == PtParams::swing || k.id.endsWith ("Octave");
-        if (later && k.knob->isEnabled()) k.knob->setEnabled (false);
     }
+
+    setDim (*cyclePasses, isIdle (PtParams::cyclePasses));
+    bool lit = false;
+    auto line = PtExtraLine::cycleLine (snap, value (PtParams::cyclePasses) == 1, lit);
+    extraLines[0]->show (line, lit);
+    line = PtExtraLine::phraseLine (snap, pt::kPhraseChords[value (PtParams::phraseCadence)], lit);
+    extraLines[1]->show (line, lit);
+    line = PtExtraLine::loopLine (snap, pt::kLoopChords[value (PtParams::loopChords)], lit);
+    extraLines[2]->show (line, lit);
 
     if (zoomMenu.getSelectedId() != proc.getZoom() + 1)          // a project loaded while the window is open
     {
@@ -607,7 +660,7 @@ void PartimentoPanel::paintBackdrop (juce::Graphics& g, const juce::Component& o
         { "ON", 166, 1.5f }, { "FREEZE", 232, 1.5f }, { "VELOCITY", 338, 1.5f }, { "VARIANCE", 463, 1.5f }, { "GATE", 588, 1.5f },
         { "NOW PLAYING", 862, 1.5f } };
     for (const auto& h : heads) say (g, on, h.name, h.x, 385.0f, goldText(), 11.0f, h.spacing);
-    say (g, on, "OCTAVE (M2)", 724.0f, 385.0f, goldText().withAlpha (0.6f), 11.0f, 1.0f);
+    say (g, on, "OCTAVE", 724.0f, 385.0f, goldText(), 11.0f, 1.5f);
     for (int v = 0; v < pt::kVoices; ++v)
     {
         const float y = rowY (v);
@@ -617,20 +670,19 @@ void PartimentoPanel::paintBackdrop (juce::Graphics& g, const juce::Component& o
             g.fillRect (46.0f, y - 27.0f, 884.0f, 0.6f);
         }
         say (g, on, juce::String (pt::kVoiceNames[v]).toUpperCase(), 52.0f, y + 4.0f, goldText(), 12.0f, 2.0f, left);
-        for (int k = 0; k < 4; ++k) arc (kVoiceKnobX[k], y, 22.0f, k == 3 ? dimAlpha : 1.0f);
+        for (int k = 0; k < 4; ++k) arc (kVoiceKnobX[k], y, 22.0f);
     }
 
     // Output
     say (g, on, "Single: all four voices on channel 1", 173.0f, 714.0f, muted(), 10.5f, 0.3f);
     say (g, on, juce::String::fromUTF8 ("4 channels: S 1 \xc2\xb7 A 2 \xc2\xb7 T 3 \xc2\xb7 B 4"), 173.0f, 730.0f, muted(), 10.5f, 0.3f);
 
-    // Milestone 2
-    const auto later = text().withAlpha (dimAlpha);
-    say (g, on, "CYCLE PASSES", 440.0f, 676.0f, later, 11.0f, 1.2f);
-    say (g, on, "PHRASE CADENCE", 594.0f, 676.0f, later, 11.0f, 1.2f);
-    say (g, on, "LOOP CHORDS", 748.0f, 676.0f, later, 11.0f, 1.2f);
-    say (g, on, "SWING", kSwingX, 732.0f, later, 11.0f, 1.2f);
-    arc (kSwingX, kSwingY, 22.0f, dimAlpha);
+    // Extras
+    say (g, on, "CYCLE PASSES", 440.0f, 676.0f, text(), 11.0f, 1.2f);
+    say (g, on, "PHRASE CADENCE", 594.0f, 676.0f, text(), 11.0f, 1.2f);
+    say (g, on, "LOOP CHORDS", 748.0f, 676.0f, text(), 11.0f, 1.2f);
+    say (g, on, "SWING", kSwingX, 732.0f, text(), 11.0f, 1.2f);
+    arc (kSwingX, kSwingY, 22.0f);
 
     // Flow lines (only connections that are true; none crosses another). The played note's line is drawn by PtRoute.
     g.setColour (gold());

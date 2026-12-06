@@ -14,11 +14,14 @@ struct PartimentoDisplay
     std::atomic<uint32_t> seq { 0 };   // odd while being written
     std::atomic<int> running { 0 }, haveChord { 0 }, degree { 0 }, root { 0 }, scale { 0 };
     std::atomic<int> pitch[pt::kVoices] {}, keeps[pt::kVoices] {};
+    std::atomic<int> cycleOn { 0 }, passKept { 0 }, phraseSize { 0 }, phrasePlace { 0 }, cadence { 0 }, loopSize { 0 },
+                     loopHave { 0 }, loopPlace { 0 };
 
     struct Snapshot
     {
         int running = 0, haveChord = 0, degree = 0, root = 0, scale = 0;
         int pitch[pt::kVoices] = { -1, -1, -1, -1 }, keeps[pt::kVoices] = { -1, -1, -1, -1 };
+        int cycleOn = 0, passKept = 0, phraseSize = 0, phrasePlace = 0, cadence = 0, loopSize = 0, loopHave = 0, loopPlace = 0;
         bool operator== (const Snapshot&) const;
     };
     PartimentoDisplay();
@@ -82,10 +85,11 @@ private:
     std::atomic<bool> progressionDown { false }, loading { false };
     uint8_t swallowed[16][128] {};     // keys whose note-on the plugin used: so many releases are kept too
 
-    // The notes the voices would hold if frozen: copied here by the audio thread, saved with the project for the
-    // voices that are frozen.
+    // The notes the voices would hold if frozen, and the Loop Chords loop: copied here by the audio thread, saved with
+    // the project (the notes for the voices that are frozen, the loop while Loop Chords is on).
     juce::SpinLock heldLock;
     int held[pt::kVoices] = { -1, -1, -1, -1 };
+    pt::LoopMemory keptLoop;
     bool heldLoaded = false;           // a project brought them: to be given to the engine
     PartimentoDisplay display;
 

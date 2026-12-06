@@ -97,6 +97,8 @@ pt::Params Reader::read() const
     }
     p.seed = (uint32_t) n (31);
     p.fromSeed = n (32) == 0;
-    return p;                                         // 33 to 40 wait for milestone 2
+    p.cyclePasses = n (33); p.phrase = n (34); p.loop = n (35); p.swing = n (36);
+    for (int voiceIndex = 0; voiceIndex < pt::kVoices; ++voiceIndex) p.voice[voiceIndex].octave = n (37 + voiceIndex);
+    return p;
 }
 }

@@ -11,6 +11,8 @@ void PartimentoDisplay::write (const pt::Status& s)
     seq.fetch_add (1, std::memory_order_acq_rel);
     running = s.running ? 1 : 0; haveChord = s.haveChord ? 1 : 0; degree = s.degree; root = s.root; scale = s.scale;
     for (int v = 0; v < pt::kVoices; ++v) { pitch[v] = s.pitch[v]; keeps[v] = s.keeps[v]; }
+    cycleOn = s.cycleOn ? 1 : 0; passKept = s.passKept ? 1 : 0; phraseSize = s.phraseSize; phrasePlace = s.phrasePlace;
+    cadence = s.cadence; loopSize = s.loopSize; loopHave = s.loopHave; loopPlace = s.loopPlace;
     seq.fetch_add (1, std::memory_order_acq_rel);
 }
 
@@ -20,6 +22,8 @@ bool PartimentoDisplay::read (Snapshot& s) const
     if (a & 1u) return false;
     s.running = running.load(); s.haveChord = haveChord.load(); s.degree = degree.load(); s.root = root.load(); s.scale = scale.load();
     for (int v = 0; v < pt::kVoices; ++v) { s.pitch[v] = pitch[v].load(); s.keeps[v] = keeps[v].load(); }
+    s.cycleOn = cycleOn.load(); s.passKept = passKept.load(); s.phraseSize = phraseSize.load(); s.phrasePlace = phrasePlace.load();
+    s.cadence = cadence.load(); s.loopSize = loopSize.load(); s.loopHave = loopHave.load(); s.loopPlace = loopPlace.load();
     return seq.load (std::memory_order_acquire) == a;
 }
 
@@ -27,7 +31,9 @@ bool PartimentoDisplay::Snapshot::operator== (const Snapshot& o) const
 {
     return running == o.running && haveChord == o.haveChord && degree == o.degree && root == o.root && scale == o.scale
            && std::equal (std::begin (pitch), std::end (pitch), std::begin (o.pitch))
-           && std::equal (std::begin (keeps), std::end (keeps), std::begin (o.keeps));
+           && std::equal (std::begin (keeps), std::end (keeps), std::begin (o.keeps))
+           && cycleOn == o.cycleOn && passKept == o.passKept && phraseSize == o.phraseSize && phrasePlace == o.phrasePlace
+           && cadence == o.cadence && loopSize == o.loopSize && loopHave == o.loopHave && loopPlace == o.loopPlace;
 }
 
 PartimentoAudioProcessor::PartimentoAudioProcessor()
@@ -136,6 +142,7 @@ void PartimentoAudioProcessor::process (juce::MidiBuffer& midi, int numSamples, 
         if (lock.isLocked() && heldLoaded)
         {
             engine.restoreHeld (held);
+            engine.restoreLoop (keptLoop);
             heldLoaded = false;
         }
     }
@@ -195,7 +202,11 @@ void PartimentoAudioProcessor::process (juce::MidiBuffer& midi, int numSamples, 
 
     {
         const juce::SpinLock::ScopedTryLockType lock (heldLock);
-        if (lock.isLocked() && ! heldLoaded) engine.heldNotes (held);
+        if (lock.isLocked() && ! heldLoaded)
+        {
+            engine.heldNotes (held);
+            keptLoop = engine.loopMemory();
+        }
     }
 
     midi.swapWith (out);
@@ -215,9 +226,11 @@ void PartimentoAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     {
         xml->setAttribute ("pluginVersion", JucePlugin_VersionString);
         int notes[pt::kVoices];
+        pt::LoopMemory loop;
         {
             const juce::SpinLock::ScopedLockType lock (heldLock);
             std::copy (std::begin (held), std::end (held), std::begin (notes));
+            loop = keptLoop;
         }
         juce::StringArray list;
         bool any = false;
@@ -228,6 +241,13 @@ void PartimentoAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
             any = any || (frozen && notes[v] >= 0);
         }
         if (any) xml->setAttribute ("heldNotes", list.joinIntoString (","));
+        if (loop.count > 0 && apvts.getRawParameterValue (PtParams::loopChords)->load() > 0.5f)
+        {
+            // "keptLoop": a chord place at which it is at its first chord, then its chords as scale steps
+            juce::StringArray chords { juce::String ((juce::int64) loop.anchor) };
+            for (int i = 0; i < loop.count; ++i) chords.add (juce::String (loop.degree[i]));
+            xml->setAttribute ("keptLoop", chords.joinIntoString (","));
+        }
         copyXmlToBinary (*xml, destData);
     }
 }
@@ -242,7 +262,13 @@ void PartimentoAudioProcessor::setStateInformation (const void* data, int sizeIn
             int notes[pt::kVoices];
             for (int v = 0; v < pt::kVoices; ++v)
                 notes[v] = v < list.size() && list[v].trim().isNotEmpty() ? juce::jlimit (-1, 127, list[v].getIntValue()) : -1;
+            const auto chords = juce::StringArray::fromTokens (xml->getStringAttribute ("keptLoop"), ",", "");
+            pt::LoopMemory loop;
+            loop.count = juce::jlimit (0, pt::kMaxLoop, chords.size() - 1);
+            if (loop.count > 0) loop.anchor = chords[0].getLargeIntValue();
+            for (int i = 0; i < loop.count; ++i) loop.degree[i] = juce::jlimit (0, 11, chords[i + 1].getIntValue());
             xml->removeAttribute ("heldNotes");
+            xml->removeAttribute ("keptLoop");
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             if (auto* p = apvts.getParameter (PtParams::newProgression)) p->setValueNotifyingHost (0.0f);
             progressionDown = false;
@@ -250,6 +276,7 @@ void PartimentoAudioProcessor::setStateInformation (const void* data, int sizeIn
             {
                 const juce::SpinLock::ScopedLockType lock (heldLock);
                 std::copy (std::begin (notes), std::end (notes), std::begin (held));
+                keptLoop = loop;
                 heldLoaded = true;
             }
             loading = false;
