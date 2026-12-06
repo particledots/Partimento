@@ -1,0 +1,41 @@
+0 newProgression v1 | New Progression | range 0.0000..1.0000 step 1.0000 | default 0.0000 | switch
+1 keyRoot v1 | Key Root | range 0.0000..11.0000 step 1.0000 | default 0.0000 | choices C;C#;D;D#;E;F;F#;G;G#;A;A#;B
+2 scale v1 | Scale | range 0.0000..27.0000 step 1.0000 | default 0.0000 | choices Major (Ionian);Dorian;Phrygian;Lydian;Mixolydian;Aeolian (Natural Minor);Locrian;Harmonic Minor;Melodic Minor;Harmonic Major;Hungarian Minor;Phrygian Dominant;Double Harmonic (Byzantine);Neapolitan Minor;Neapolitan Major;Enigmatic;Major Pentatonic;Minor Pentatonic;Blues;Hirajoshi;In Sen;Kumoi;Iwato;Whole Tone;Octatonic (Whole-Half);Octatonic (Half-Whole);Prometheus;Chromatic
+3 harmonicRhythm v1 | Harmonic Rhythm | range 0.0000..5.0000 step 1.0000 | default 2.0000 | choices 1 beat;2 beats;4 beats;8 beats;16 beats;32 beats
+4 cadenceStrength v1 | Cadence Strength | range 0.0000..100.0000 step 1.0000 | default 60.0000
+5 figurationRate v1 | Figuration Rate | range 0.0000..7.0000 step 1.0000 | default 2.0000 | choices 1/2;1/4;1/8;1/8T;1/16;1/16T;1/32;1/64
+6 voiceActivity v1 | Voice Activity | range 0.0000..100.0000 step 1.0000 | default 35.0000
+7 ornamentation v1 | Ornamentation Amount | range 0.0000..100.0000 step 1.0000 | default 35.0000
+8 registerSpread v1 | Register Spread | range 0.0000..100.0000 step 1.0000 | default 50.0000
+9 outputMode v1 | Output Mode | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Single Channel (Merged);4 Channels (S=1 A=2 T=3 B=4)
+10 overrideTarget v1 | MIDI Override Target | range 0.0000..4.0000 step 1.0000 | default 0.0000 | choices None;Soprano;Alto;Tenor;Bass
+11 sopranoEnabled v1 | Soprano Enabled | range 0.0000..1.0000 step 1.0000 | default 1.0000 | switch
+12 sopranoFreeze v1 | Soprano Freeze | range 0.0000..1.0000 step 1.0000 | default 0.0000 | switch
+13 sopranoVelocity v1 | Soprano Velocity Base | range 1.0000..127.0000 step 1.0000 | default 70.0000
+14 sopranoVariance v1 | Soprano Velocity Variance | range 0.0000..30.0000 step 1.0000 | default 10.0000
+15 sopranoGate v1 | Soprano Gate % | range 10.0000..100.0000 step 1.0000 | default 90.0000
+16 altoEnabled v1 | Alto Enabled | range 0.0000..1.0000 step 1.0000 | default 1.0000 | switch
+17 altoFreeze v1 | Alto Freeze | range 0.0000..1.0000 step 1.0000 | default 0.0000 | switch
+18 altoVelocity v1 | Alto Velocity Base | range 1.0000..127.0000 step 1.0000 | default 65.0000
+19 altoVariance v1 | Alto Velocity Variance | range 0.0000..30.0000 step 1.0000 | default 10.0000
+20 altoGate v1 | Alto Gate % | range 10.0000..100.0000 step 1.0000 | default 90.0000
+21 tenorEnabled v1 | Tenor Enabled | range 0.0000..1.0000 step 1.0000 | default 1.0000 | switch
+22 tenorFreeze v1 | Tenor Freeze | range 0.0000..1.0000 step 1.0000 | default 0.0000 | switch
+23 tenorVelocity v1 | Tenor Velocity Base | range 1.0000..127.0000 step 1.0000 | default 62.0000
+24 tenorVariance v1 | Tenor Velocity Variance | range 0.0000..30.0000 step 1.0000 | default 10.0000
+25 tenorGate v1 | Tenor Gate % | range 10.0000..100.0000 step 1.0000 | default 88.0000
+26 bassEnabled v1 | Bass Enabled | range 0.0000..1.0000 step 1.0000 | default 1.0000 | switch
+27 bassFreeze v1 | Bass Freeze | range 0.0000..1.0000 step 1.0000 | default 0.0000 | switch
+28 bassVelocity v1 | Bass Velocity Base | range 1.0000..127.0000 step 1.0000 | default 75.0000
+29 bassVariance v1 | Bass Velocity Variance | range 0.0000..30.0000 step 1.0000 | default 8.0000
+30 bassGate v1 | Bass Gate % | range 10.0000..100.0000 step 1.0000 | default 92.0000
+31 seed v1 | Seed | range 1.0000..9999.0000 step 1.0000 | default 1.0000
+32 onPlay v1 | On Play | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices From Seed;Carry On
+33 cyclePasses v1 | Cycle Passes | range 0.0000..1.0000 step 1.0000 | default 0.0000 | choices Evolve;Repeat
+34 phraseCadence v1 | Phrase Cadence | range 0.0000..3.0000 step 1.0000 | default 0.0000 | choices Off;Every 4 Chords;Every 8 Chords;Every 16 Chords
+35 loopChords v1 | Loop Chords | range 0.0000..4.0000 step 1.0000 | default 0.0000 | choices Off;2 Chords;4 Chords;8 Chords;16 Chords
+36 swing v1 | Swing | range 0.0000..75.0000 step 1.0000 | default 0.0000
+37 sopranoOctave v1 | Soprano Octave | range -2.0000..2.0000 step 1.0000 | default 0.0000
+38 altoOctave v1 | Alto Octave | range -2.0000..2.0000 step 1.0000 | default 0.0000
+39 tenorOctave v1 | Tenor Octave | range -2.0000..2.0000 step 1.0000 | default 0.0000
+40 bassOctave v1 | Bass Octave | range -2.0000..2.0000 step 1.0000 | default 0.0000
