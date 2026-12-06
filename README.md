@@ -173,6 +173,11 @@ Ids, order, ranges and menus never change; anything new is added at the end.
 
 - Factory presets.
 - A limit on how far a voice can wander at very high Ornamentation (the script has none).
+- An eight-voice version ("Partimento Octet"): best as a separate plugin that starts from a copy of this engine, so this
+  plugin and its proofs stay untouched. Needs decisions on how voices 5 to 8 are voiced (octave doubling of the first four,
+  or added sevenths and ninths), eight voice ranges, a new panel draft, and a check that its first four voices match this
+  plugin note for note. A first try could be a double choir: the second four voices copy the first four an octave apart
+  with their own Voice Activity and Ornamentation, on channels 5 to 8. Not designed or built.
 
 ## The panel
 
