@@ -4,7 +4,18 @@ An AU MIDI effect for Logic Pro (plus a VST3): a self-playing four-voice (sopran
 manner. It walks through the chords of a chosen scale, pulls back to the tonic, and ornaments by scale step. It is Bryn's
 Logic Scripter script **Baroque Quartet Generator v4** made into a plugin, by particledots.
 
-Status: **milestone 1 of 2 (version 0.1.0) built; waiting for the test in Logic.**
+Status: **milestone 1 of 2 (version 0.1.0) finished, tested in Logic on 2026-12-05.** Milestone 2 (the five extras) is
+approved and not built yet.
+
+0.1.0 test result (Bryn, M4 Mac mini with macOS Tahoe and Logic 11.2.2, and Intel Mac with macOS 12.7.8 and Logic 10.7.8;
+"tested on both macs ... fabulous"): all eight test steps worked. Loads, the panel and Zoom; four voices on Play with Chord
+Now and Now Playing following; Seed 123 gives the same music again from bar 1 and nothing rings after Stop; a 2-bar cycle;
+no hanging notes with Scale, Rate, Harmonic Rhythm, Soprano off and on, playhead moves, bypass and Stop ("yes as
+described"); Freeze on Bass with New Progression; keys taking over the soprano while playing and while stopped, and a key
+with None starting again; "resizes well, saves and reopens correctly". CI (run 47589476171): script comparison 152,508 notes
+(reference against original) and 445,542 notes (engine against reference), none different (also on Apple Silicon); engine
+tests 871,810 checks; plugin-layer check 5,676,955 checks; auval succeeded (aumi Prtm Pdot); pluginval level 5 passed (AU
+and VST3).
 
 ## Using it
 

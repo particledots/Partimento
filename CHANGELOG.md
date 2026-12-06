@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.0 — milestone 1 (built; not yet tested in Logic)
+## 0.1.0 — milestone 1 (built and tested in Logic 2026-12-05)
+
+- Logic test result (Bryn, M4 Mac mini with Logic 11.2.2 and Intel Mac with Logic 10.7.8): all eight test steps worked on
+  both Macs: load, panel and Zoom; notes and display on Play; same music for the same Seed; cycle; no hanging notes with
+  settings changes, playhead moves, bypass and Stop; Freeze with New Progression; playing a voice and starting a new
+  progression from keys; save and reopen. CI (run 47589476171), all jobs passed: script comparison 445,542 notes with none
+  different, engine tests 871,810 checks, plugin-layer check 5,676,955 checks, auval succeeded (aumi), pluginval level 5
+  passed (AU and VST3).
 
 - First build: Baroque Quartet Generator v4 as an AU MIDI effect (and VST3), universal binary, macOS 11 or newer.
 - The script's whole behaviour, 31 controls and 28 scales, with a seeded random generator, a Seed control and On Play.
